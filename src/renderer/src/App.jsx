@@ -46,6 +46,13 @@ function App() {
     }
   }, [isSetupComplete])
 
+  // Load the profile configured in .env so it does not need to be retyped.
+  useEffect(() => {
+    window.api.getDefaultCandidateProfile()
+      .then((profile) => setFormData((current) => ({ ...current, ...profile })))
+      .catch((err) => console.error('Error loading default candidate profile:', err))
+  }, [])
+
   useEffect(() => {
     // Listen for speech-to-text transcriptions
     window.api.onTranscription((text) => {
@@ -113,8 +120,9 @@ function App() {
 
   if (!isSetupComplete) {
     return (
-      <div style={{
-        width: '860px',
+      <div className="app-shell setup-shell" style={{
+        width: 'min(860px, 100%)',
+        maxWidth: '860px',
         height: '600px',
         display: 'flex',
         flexDirection: 'column',
@@ -215,8 +223,8 @@ function App() {
             flexDirection: 'column',
             zIndex: 100
           }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-              <div>
+            <div className="session-drawer-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <div className="text-content">
                 <h3 style={{ margin: 0, fontSize: '1.3rem', color: '#22d3ee', fontWeight: '700' }}>
                   📂 Histórico da sessão: {selectedSession.data.candidate.jobRole}
                 </h3>
@@ -297,7 +305,7 @@ function App() {
             Preencha seu perfil e os detalhes da entrevista antes de iniciar.
           </p>
 
-          <div style={{ display: 'flex', gap: '30px' }}>
+          <div className="setup-form-columns" style={{ display: 'flex', gap: '30px' }}>
             {/* Left Form Column */}
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -360,7 +368,7 @@ function App() {
                     accentColor: '#22d3ee',
                   }}
                 />
-                <label htmlFor="useOllama" style={{ fontSize: '0.85rem', color: '#cbd5e1', fontWeight: '600', cursor: 'pointer' }}>
+                <label htmlFor="useOllama" className="text-content" style={{ fontSize: '0.85rem', color: '#cbd5e1', fontWeight: '600', cursor: 'pointer' }}>
                   Usar modelo local do Ollama (gemma2:2b / offline)
                 </label>
               </div>
@@ -437,7 +445,7 @@ function App() {
                   <div style={{ fontSize: '0.8rem', color: '#f1f5f9', fontWeight: '600', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
                     {session.data.candidate.jobRole}
                   </div>
-                  <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: '2px' }}>
+                  <div className="session-card-details" style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: '2px' }}>
                     {session.data.candidate.name} • {session.data.candidate.college}
                   </div>
                   <div style={{ fontSize: '0.65rem', color: '#64748b', marginTop: '6px' }}>
@@ -475,8 +483,9 @@ function App() {
   }
 
   return (
-    <div style={{
-      width: '860px',
+    <div className="app-shell hud-shell" style={{
+      width: 'min(860px, 100%)',
+      maxWidth: '860px',
       height: '600px',
       display: 'flex',
       flexDirection: 'column',
@@ -551,7 +560,7 @@ function App() {
       `}</style>
 
       {/* Draggable Top Bar */}
-      <div 
+      <div className="hud-topbar"
         onMouseEnter={() => window.api.setWindowInteractive()}
         onMouseLeave={() => window.api.setWindowClickthrough()}
         style={{
@@ -569,10 +578,10 @@ function App() {
           transition: 'all 0.3s ease'
         }}
       >
-        <span style={{ fontSize: '0.75rem', color: '#22d3ee', fontWeight: '600' }}>
+        <span className="hud-topbar-title" style={{ fontSize: '0.75rem', color: '#22d3ee', fontWeight: '600' }}>
           🛸 Copilot de entrevista com IA (passe o mouse aqui para arrastar ou redimensionar)
         </span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', WebkitAppRegion: 'no-drag' }}>
+        <div className="hud-window-controls" style={{ display: 'flex', alignItems: 'center', gap: '12px', WebkitAppRegion: 'no-drag' }}>
           <span
             onClick={handleStop}
             className="window-control-btn"
@@ -676,7 +685,7 @@ function App() {
       </div>
 
       {/* Main HUD Dashboard */}
-      <div style={{
+      <div className="hud-dashboard" style={{
         flex: 1,
         display: 'flex',
         gap: '20px',
@@ -685,7 +694,7 @@ function App() {
         boxSizing: 'border-box'
       }}>
         {/* Left Column: Live Audio Transcription History */}
-        <div style={{
+        <div className="hud-panel" style={{
           flex: 1,
           display: 'flex',
           flexDirection: 'column',
@@ -695,7 +704,7 @@ function App() {
           border: '1px solid rgba(255, 255, 255, 0.04)',
           overflow: 'hidden'
         }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
+          <div className="hud-panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span style={{ fontSize: '1.2rem' }}>🎙️</span>
               <h3 style={{ margin: 0, fontSize: '1.1rem', color: '#cbd5e1', fontWeight: '600', letterSpacing: '0.5px' }}>
@@ -799,7 +808,7 @@ function App() {
         </div>
 
         {/* Right Column: AI Copilot Assistant Suggestions */}
-        <div style={{
+        <div className="hud-panel" style={{
           flex: 1.4,
           display: 'flex',
           flexDirection: 'column',
@@ -809,7 +818,7 @@ function App() {
           border: '1px solid rgba(34, 211, 238, 0.08)',
           overflow: 'hidden'
         }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+          <div className="hud-panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', gap: '10px', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span style={{ fontSize: '1.2rem' }}>🧠</span>
               <h3 style={{ margin: 0, fontSize: '1.1rem', color: '#22d3ee', fontWeight: '600', letterSpacing: '0.5px' }}>

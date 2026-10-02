@@ -47,6 +47,20 @@ ANTHROPIC_API_KEY=
 OPENAI_API_KEY=
 ```
 
+Para não preencher o mesmo perfil a cada sessão, defina também os campos abaixo. A tela inicia com esses valores, mas você ainda pode alterá-los pontualmente. Use `\n` para quebras de linha no currículo ou na descrição da vaga.
+
+```env
+CANDIDATE_NAME=Leonardo Almeida
+CANDIDATE_COLLEGE=
+CANDIDATE_JOB_ROLE=Engenheiro de Software
+CANDIDATE_JOB_DESCRIPTION=
+CANDIDATE_CV_TEXT=
+CANDIDATE_LANGUAGE=pt-BR
+CANDIDATE_USE_OLLAMA=false
+```
+
+Quando a entrevista perguntar quem é o candidato, o copilot responde em primeira pessoa com esse perfil, sem se apresentar como assistente virtual.
+
 Para usar geração local, instale o Ollama e baixe o modelo:
 
 ```bash

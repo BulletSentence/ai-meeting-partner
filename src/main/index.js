@@ -5,7 +5,12 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { startAudioCapture } from './audioCapture'
 import { configureTranscriber, processAudioStream } from './transcriber'
-import { configureAI, generateInterviewHelp, getConversationHistory } from './aiService'
+import {
+  configureAI,
+  generateInterviewHelp,
+  getConversationHistory,
+  getDefaultCandidateProfile
+} from './aiService'
 import { captureScreenAndExtractText } from './screenCapture'
 import { saveInterviewSession } from './sessionLogger'
 
@@ -37,8 +42,6 @@ function createWindow() {
       sandbox: false
     }
   })
-
-
 
   // OCR screen grab hotkey (Ctrl+Shift+S)
   globalShortcut.register('CommandOrControl+Shift+S', async () => {
@@ -97,11 +100,11 @@ function calculateAndSendAudioLevel(chunk) {
   if (now - lastAudioLevelSentTime < 100) {
     return
   }
-  
+
   if (!chunk || chunk.length < 2) {
     return
   }
-  
+
   let sum = 0
   let sampleCount = 0
   for (let i = 0; i < chunk.length - 1; i += 2) {
@@ -109,14 +112,14 @@ function calculateAndSendAudioLevel(chunk) {
     sum += sample * sample
     sampleCount++
   }
-  
+
   if (sampleCount === 0) return
-  
+
   const rms = Math.sqrt(sum / sampleCount)
   const referenceMaxRms = 8000
   const rawLevel = (rms / referenceMaxRms) * 100
   const level = Math.min(100, Math.max(0, Math.floor(rawLevel)))
-  
+
   lastAudioLevelSentTime = now
   if (mainWindow) {
     mainWindow.webContents.send('audio-level', level)
@@ -126,7 +129,7 @@ function calculateAndSendAudioLevel(chunk) {
 function switchAudioSource(source) {
   currentAudioSource = source
   console.log(`[Main] Switched active audio source variable to: ${source}`)
-  
+
   if (audioCaptureProcess) {
     try {
       audioCaptureProcess.kill()
@@ -135,32 +138,32 @@ function switchAudioSource(source) {
     }
     audioCaptureProcess = null
   }
-  
+
   if (currentInterviewData) {
     audioCaptureProcess = startAudioCapture((chunk) => {
       // Measure chunk sizes
       const chunkSize = chunk.length
-      
+
       calculateAndSendAudioLevel(chunk)
-      
+
       processAudioStream(chunk, (text) => {
         console.log(`[Transcription] [${currentAudioSource}]: ${text}`)
         if (mainWindow) {
           mainWindow.webContents.send('on-transcription', text)
         }
-        
+
         let formattedText = text
         if (currentAudioSource === 'mic') {
           formattedText = `[Candidate Question / Doubt]: ${text}`
         }
-        
+
         transcriptSentences.push(formattedText)
         const fullTranscript = transcriptSentences.join(' ')
-        
+
         if (aiTimeout) {
           clearTimeout(aiTimeout)
         }
-        
+
         aiTimeout = setTimeout(() => {
           generateInterviewHelp(fullTranscript, (answer, provider) => {
             console.log(`[AI Answer] [${provider}]: ${answer}`)
@@ -210,7 +213,7 @@ ipcMain.on('close-window', () => {
 ipcMain.on('stop-interview', () => {
   console.log('[Main] Stopping interview session manually.')
   handleStopSession()
-  
+
   // Unlock mouse events and notify renderer
   isLocked = false
   if (mainWindow) {
@@ -221,13 +224,12 @@ ipcMain.on('stop-interview', () => {
 
 // IPC: Start Interview Session
 ipcMain.on('start-interview', (_event, data) => {
-  currentInterviewData = data
-
   // Load the matching local speech recognition model before audio capture begins.
-  configureTranscriber(data.language)
+  const candidateProfile = configureAI(data)
+  currentInterviewData = candidateProfile
+  configureTranscriber(candidateProfile.language)
 
   // Configure AI prompt instructions
-  configureAI(data)
 
   // Reset transcript array
   transcriptSentences = []
@@ -301,6 +303,9 @@ ipcMain.handle('get-saved-sessions', async () => {
     return []
   }
 })
+
+// Persistent profile values are intentionally exposed without API keys.
+ipcMain.handle('get-default-candidate-profile', () => getDefaultCandidateProfile())
 
 // App Lifecycle
 app.whenReady().then(() => {

@@ -10,6 +10,7 @@ const api = {
   minimize: () => ipcRenderer.send('minimize-window'),
   close: () => ipcRenderer.send('close-window'),
   onWindowLockChange: (cb) => ipcRenderer.on('window-unlocked', (_e, val) => cb(val)),
+  getDefaultCandidateProfile: () => ipcRenderer.invoke('get-default-candidate-profile'),
   getSavedSessions: () => ipcRenderer.invoke('get-saved-sessions'),
   toggleAudioSource: (source) => ipcRenderer.send('toggle-audio-source', source),
   onAudioLevel: (cb) => ipcRenderer.on('audio-level', (_e, val) => cb(val)),
