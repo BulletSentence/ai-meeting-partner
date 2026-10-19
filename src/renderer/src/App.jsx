@@ -14,7 +14,8 @@ function App() {
     jobDescription: '',
     cvText: '',
     language: 'pt-BR',
-    useOllama: false
+    useOllama: false,
+    openaiModel: 'gpt-6-luna'
   })
 
   // History Log States
@@ -344,16 +345,29 @@ function App() {
                   onBlur={(e) => e.target.style.borderColor = 'rgba(255, 255, 255, 0.08)'}
                 />
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: '600' }}>Idioma das transcrições e respostas</label>
-                <select
-                  value={formData.language}
-                  onChange={(e) => setFormData({ ...formData, language: e.target.value })}
-                  style={inputStyle}
-                >
-                  <option value="pt-BR">Português (Brasil)</option>
-                  <option value="en-US">Inglês (Estados Unidos)</option>
-                </select>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: '600' }}>Idioma</label>
+                  <select
+                    value={formData.language}
+                    onChange={(e) => setFormData({ ...formData, language: e.target.value })}
+                    style={inputStyle}
+                  >
+                    <option value="pt-BR">Português</option>
+                    <option value="en-US">Inglês</option>
+                  </select>
+                </div>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: '600' }}>Modelo OpenAI</label>
+                  <select
+                    value={formData.openaiModel}
+                    onChange={(e) => setFormData({ ...formData, openaiModel: e.target.value })}
+                    style={inputStyle}
+                  >
+                    <option value="gpt-6-luna">GPT-6 Luna</option>
+                    <option value="gpt-4o-mini">GPT-4o Mini</option>
+                  </select>
+                </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
                 <input

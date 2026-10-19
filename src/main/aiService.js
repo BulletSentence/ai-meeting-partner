@@ -10,6 +10,12 @@ const ai = new GoogleGenAI({ apiKey: geminiApiKey })
 let dynamicSystemInstruction = ''
 let conversationHistory = []
 let useOllama = false
+let openaiModel = 'gpt-6-luna'
+
+const openaiModels = {
+  'gpt-6-luna': 'GPT-6 Luna',
+  'gpt-4o-mini': 'GPT-4o Mini'
+}
 
 const profileFieldEnvNames = {
   name: 'CANDIDATE_NAME',
@@ -34,7 +40,17 @@ export function getDefaultCandidateProfile() {
   )
   const language = process.env.CANDIDATE_LANGUAGE === 'en-US' ? 'en-US' : 'pt-BR'
 
-  return { ...profile, language, useOllama: envBoolean('CANDIDATE_USE_OLLAMA') }
+  const configuredOpenAIModel = process.env.CANDIDATE_OPENAI_MODEL
+  const selectedOpenAIModel = openaiModels[configuredOpenAIModel]
+    ? configuredOpenAIModel
+    : 'gpt-6-luna'
+
+  return {
+    ...profile,
+    language,
+    useOllama: envBoolean('CANDIDATE_USE_OLLAMA'),
+    openaiModel: selectedOpenAIModel
+  }
 }
 
 /** Uses non-empty form values first, then falls back to the persistent .env profile. */
@@ -53,6 +69,9 @@ export function resolveCandidateProfile(userData = {}) {
   }
   if (typeof userData.useOllama === 'boolean') {
     profile.useOllama = userData.useOllama
+  }
+  if (openaiModels[userData.openaiModel]) {
+    profile.openaiModel = userData.openaiModel
   }
 
   return profile
@@ -95,11 +114,39 @@ Focus on:
 `
   // Set toggle for Ollama local usage
   useOllama = candidate.useOllama
+  openaiModel = candidate.openaiModel
   
   // Clear conversation history for new interview session
   conversationHistory = []
-  console.log(`[AI Service] Configured prompt (Ollama: ${useOllama}) and reset history for candidate: ${name || 'Unknown'}`)
+  console.log(`[AI Service] Configured prompt (Ollama: ${useOllama}, OpenAI: ${openaiModel}) and reset history for candidate: ${name || 'Unknown'}`)
   return candidate
+}
+
+/** Calls the OpenAI model selected in the setup screen. */
+async function callOpenAI(systemInstruction, history) {
+  const openaiApiKey = process.env.OPENAI_API_KEY
+  if (!openaiApiKey) {
+    throw new Error('OPENAI_API_KEY is not defined.')
+  }
+
+  const openai = new OpenAI({ apiKey: openaiApiKey })
+  const response = await openai.responses.create({
+    model: openaiModel,
+    input: [
+      { role: 'developer', content: systemInstruction || 'Act as a coding interview copilot.' },
+      ...history.map((message) => ({
+        role: message.role === 'model' ? 'assistant' : message.role,
+        content: message.content
+      }))
+    ],
+    max_output_tokens: 120
+  })
+
+  const text = response.output_text?.trim()
+  if (!text) {
+    throw new Error('OpenAI returned an empty response.')
+  }
+  return text
 }
 
 /**
@@ -157,6 +204,17 @@ export async function generateInterviewHelp(transcriptText, onAnswerReady) {
     } catch (ollamaErr) {
       console.warn(`[AI Service] Direct Ollama call failed: ${ollamaErr.message}. Falling back to cascade...`)
     }
+  }
+
+  // The model selected in the setup screen is the preferred cloud provider.
+  try {
+    console.log(`[AI Service] Attempting text generation with ${openaiModels[openaiModel]}...`)
+    const text = await callOpenAI(dynamicSystemInstruction, conversationHistory)
+    conversationHistory.push({ role: 'model', content: text })
+    onAnswerReady(text, openaiModels[openaiModel])
+    return
+  } catch (openaiErr) {
+    console.warn(`[AI Service] ${openaiModels[openaiModel]} failed: ${openaiErr.message}. Falling back to Gemini...`)
   }
 
   // Primary: Try Gemini 2.5 Flash with 5000ms timeout
@@ -241,36 +299,12 @@ export async function generateInterviewHelp(transcriptText, onAnswerReady) {
       } catch (anthropicErr) {
         console.warn(`[AI Service] Anthropic failed: ${anthropicErr.message}. Trying OpenAI...`)
 
-        // Quaternary: Try OpenAI GPT-4o Mini
+        // Quaternary: Retry the selected OpenAI model after the other providers.
         try {
-          const openaiApiKey = process.env.OPENAI_API_KEY
-          if (!openaiApiKey) {
-            throw new Error('OPENAI_API_KEY is not defined.')
-          }
-
-          console.log('[AI Service] Attempting text generation with GPT-4o Mini...')
-          const openai = new OpenAI({ apiKey: openaiApiKey })
-          
-          const openaiMessages = [
-            { role: 'system', content: dynamicSystemInstruction || 'Act as a coding interview copilot.' },
-            ...conversationHistory.map(msg => ({
-              role: msg.role === 'model' ? 'assistant' : msg.role,
-              content: msg.content
-            }))
-          ]
-
-          const response = await openai.chat.completions.create({
-            model: 'gpt-4o-mini',
-            messages: openaiMessages
-          })
-
-          const text = response.choices[0].message.content
-          if (text) {
-            conversationHistory.push({ role: 'model', content: text })
-            onAnswerReady(text, 'GPT-4o Mini')
-            return
-          }
-          throw new Error('OpenAI returned an empty response.')
+          const text = await callOpenAI(dynamicSystemInstruction, conversationHistory)
+          conversationHistory.push({ role: 'model', content: text })
+          onAnswerReady(text, openaiModels[openaiModel])
+          return
         } catch (openaiErr) {
           console.error(`[AI Service] All AI Fallback layers exhausted. Final error: ${openaiErr.message}`)
         }

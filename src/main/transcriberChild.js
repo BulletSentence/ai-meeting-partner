@@ -5,7 +5,7 @@ const path = require('path')
 vosk.setLogLevel(-1)
 
 // Path to the Vosk model is selected by the setup screen.
-const modelDirectory = process.argv[2] || 'vosk-model-pt'
+const modelDirectory = process.argv[2] || 'vosk-model-pt-fb-v0.1.1-20220516_2113'
 const modelPath = path.join(process.cwd(), modelDirectory)
 console.log(`[Child Transcriber] Loading model from: ${modelPath}`)
 

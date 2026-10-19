@@ -25,7 +25,7 @@ O **AI Assistant** é um aplicativo desktop para Linux que transcreve áudio loc
 - Linux com PulseAudio ou PipeWire e o comando `parec`.
 - Node.js 20 e npm (`.nvmrc` define a versão).
 - Modelos Vosk baixados separadamente:
-  - português em `vosk-model-pt/`;
+  - português brasileiro FalaBrasil em `vosk-model-pt-fb-v0.1.1-20220516_2113/`;
   - inglês em `vosk-model/`.
 - Uma opção de IA configurada: `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` ou Ollama local com `gemma2:2b`.
 
@@ -67,7 +67,9 @@ Para usar geração local, instale o Ollama e baixe o modelo:
 ollama pull gemma2:2b
 ```
 
-Extraia também os modelos Vosk nas pastas indicadas em [Requisitos](#requisitos).
+Extraia também os modelos Vosk nas pastas indicadas em [Requisitos](#requisitos). O modelo
+FalaBrasil para português brasileiro ocupa cerca de 1,6 GB e requer mais memória que o modelo
+pequeno, em troca de uma transcrição mais precisa.
 
 ### Uso
 
@@ -119,7 +121,7 @@ A transcrição Vosk é local. Ao usar um provedor de IA em nuvem, o contexto da
 - Linux with PulseAudio or PipeWire and the `parec` command.
 - Node.js 20 and npm (see `.nvmrc`).
 - Separately downloaded Vosk models:
-  - Portuguese in `vosk-model-pt/`;
+  - Brazilian Portuguese FalaBrasil in `vosk-model-pt-fb-v0.1.1-20220516_2113/`;
   - English in `vosk-model/`.
 - One configured AI option: `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or a local Ollama instance running `gemma2:2b`.
 
@@ -147,7 +149,9 @@ For local generation, install Ollama and download the model:
 ollama pull gemma2:2b
 ```
 
-Extract the Vosk language models into the folders listed in [Prerequisites](#prerequisites).
+Extract the Vosk language models into the folders listed in [Prerequisites](#prerequisites). The
+Brazilian Portuguese FalaBrasil model is about 1.6 GB and uses more memory in exchange for more
+accurate transcription.
 
 ### Usage
 

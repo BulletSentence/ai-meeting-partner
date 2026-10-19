@@ -1,4 +1,5 @@
 import { spawn } from 'child_process'
+import { existsSync } from 'fs'
 import { join } from 'path'
 
 const childPath = join(process.cwd(), 'src/main/transcriberChild.js')
@@ -11,7 +12,16 @@ let currentModelDirectory = null
  * @param {string} language Supported values are pt-BR and en-US.
  */
 export function configureTranscriber(language = 'pt-BR') {
-  const modelDirectory = language === 'en-US' ? 'vosk-model' : 'vosk-model-pt'
+  const falaBrasilDirectory = 'vosk-model-pt-fb-v0.1.1-20220516_2113'
+  const modelDirectory = language === 'en-US'
+    ? 'vosk-model'
+    : existsSync(join(process.cwd(), falaBrasilDirectory))
+      ? falaBrasilDirectory
+      : 'vosk-model-pt'
+
+  if (language === 'pt-BR' && modelDirectory !== falaBrasilDirectory) {
+    console.warn('[Transcriber] FalaBrasil model not found; using the small Portuguese model.')
+  }
 
   if (child && currentModelDirectory === modelDirectory) {
     return
