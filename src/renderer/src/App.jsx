@@ -97,12 +97,9 @@ function App() {
 
   const togglePrivacy = async () => {
     try {
-      if (privacyState?.supported) {
-        setPrivacyState(await window.api.setContentProtection(!privacyState.enabled))
-      } else if (privacyState) {
-        const result = await window.api.hideWindowForPrivacy()
-        if (!result.hidden) setPrivacyMessage(result.message || 'Could not hide the window.')
-      }
+      if (!privacyState?.supported) return
+      setPrivacyMessage('')
+      setPrivacyState(await window.api.setContentProtection(!privacyState.enabled))
     } catch (error) {
       setPrivacyMessage(error.message)
     }
@@ -333,14 +330,15 @@ function App() {
           <div className="setup-heading">
             <h2>Interview Copilot</h2>
             <div className="setup-actions">
-              <button type="button" onClick={togglePrivacy} disabled={!privacyState} title={privacyState?.supported ? 'Hide or show this window in supported screen captures' : `Hide this window; restore it with ${privacyState?.hideShortcutAvailable ? 'Ctrl+Shift+H' : 'the taskbar'}`}>{privacyState?.supported ? (privacyState.enabled ? '🔒 Privacy on' : '🔓 Privacy off') : '🙈 Ocultar janela'}</button>
+              <button type="button" onClick={togglePrivacy} disabled={!privacyState?.supported} title="Ocultar este app da transmissão de tela, mantendo a janela visível">{privacyState?.enabled ? '🔒 Privacy on' : '🔓 Privacy off'}</button>
               <button type="button" onClick={() => setSettingsOpen(true)}>⚙ AI settings</button>
             </div>
           </div>
           <p style={{ margin: '0 0 20px 0', fontSize: '0.9rem', color: '#64748b' }}>
             Preencha seu perfil e os detalhes da entrevista antes de iniciar.
           </p>
-          {privacyState && !privacyState.supported && <p className="privacy-note">No Linux, uma janela visível não pode ser excluída da captura de tela pelo Electron. Compartilhe só a janela da entrevista para manter o copilot visível para você, ou use <strong>Ocultar janela</strong> e restaure com <strong>{privacyState.hideShortcutAvailable ? 'Ctrl+Shift+H' : 'o ícone na barra de tarefas'}</strong>.</p>}
+          {privacyState?.mode === 'kwin' && <p className="privacy-note">No KDE Wayland, Privacy on exclui esta janela da transmissão de tela do KWin sem minimizá-la. O app continua sempre no topo.</p>}
+          {privacyState?.mode === 'unsupported' && <p className="privacy-note">Seu ambiente não oferece exclusão da janela na transmissão de tela.</p>}
           {privacyMessage && <p role="alert" className="privacy-note">{privacyMessage}</p>}
 
           <div className="setup-form-columns" style={{ display: 'flex', gap: '30px' }}>
@@ -623,7 +621,7 @@ function App() {
             disabled={challengeStatus.includes('Reading') || challengeStatus.includes('Generating')}
             onClick={() => window.api.captureChallenge().catch((error) => setChallengeStatus(error.message))}
           ><span aria-hidden="true">📸</span><span className="capture-label"> Solve screen</span></button>
-          <button className="window-control-btn" title={privacyState?.supported ? 'Hide or show in screen sharing' : `Hide window; restore with ${privacyState?.hideShortcutAvailable ? 'Ctrl+Shift+H' : 'the taskbar'}`} disabled={!privacyState} onClick={togglePrivacy}>{privacyState?.supported ? (privacyState.enabled ? '🔒' : '🔓') : '🙈'}</button>
+          <button className="window-control-btn" title="Ocultar este app da transmissão de tela, mantendo a janela visível" disabled={!privacyState?.supported} onClick={togglePrivacy}>{privacyState?.enabled ? '🔒' : '🔓'}</button>
           <button className="window-control-btn" title="AI settings" onClick={() => { window.api.setWindowInteractive(); setSettingsOpen(true) }}>⚙</button>
           <span
             onClick={handleStop}

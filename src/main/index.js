@@ -1,6 +1,7 @@
 import { app, shell, BrowserWindow, ipcMain, globalShortcut } from 'electron'
 import { join } from 'path'
 import fs from 'fs/promises'
+import { execFileSync } from 'node:child_process'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { startAudioCapture } from './audioCapture'
@@ -18,6 +19,7 @@ import {
 import { captureScreenAndExtractText } from './screenCapture'
 import { saveInterviewSession } from './sessionLogger'
 import { getProviderState, addProviderKey, removeProvider, selectAgentModel, refreshProviderModels, configureOllama } from './providerSettings'
+import { setKwinPrivacy } from './kwinPrivacy'
 
 let mainWindow = null
 
@@ -33,13 +35,24 @@ let interviewTranscript = []
 let answerGeneration = 0
 let challengeCapturePending = false
 const CONTENT_PROTECTION_SUPPORTED = process.platform === 'darwin' || process.platform === 'win32'
-let privacyRestoreShortcutAvailable = false
+function supportsKwinPrivacy() {
+  if (process.platform !== 'linux' || !process.env.XDG_CURRENT_DESKTOP?.toLowerCase().includes('kde') || process.env.XDG_SESSION_TYPE !== 'wayland') return false
+  try {
+    const version = execFileSync('kwin_wayland', ['--version'], { encoding: 'utf8', timeout: 2000 }).match(/kwin (\d+)\.(\d+)/i)
+    return Boolean(version && (Number(version[1]) > 6 || (Number(version[1]) === 6 && Number(version[2]) >= 7)))
+  } catch {
+    return false
+  }
+}
+const KWIN_PRIVACY_AVAILABLE = supportsKwinPrivacy()
+let kwinPrivacyEnabled = false
+let kwinPrivacySetup = Promise.resolve()
 
 function getPrivacyState() {
   return {
-    supported: CONTENT_PROTECTION_SUPPORTED,
-    enabled: CONTENT_PROTECTION_SUPPORTED && Boolean(mainWindow?.isContentProtected()),
-    hideShortcutAvailable: privacyRestoreShortcutAvailable
+    supported: CONTENT_PROTECTION_SUPPORTED || KWIN_PRIVACY_AVAILABLE,
+    enabled: CONTENT_PROTECTION_SUPPORTED ? Boolean(mainWindow?.isContentProtected()) : kwinPrivacyEnabled,
+    mode: KWIN_PRIVACY_AVAILABLE ? 'kwin' : CONTENT_PROTECTION_SUPPORTED ? 'native' : 'unsupported'
   }
 }
 
@@ -66,11 +79,20 @@ function createWindow() {
   globalShortcut.register('CommandOrControl+Shift+S', () => void captureChallenge())
 
   mainWindow.on('ready-to-show', () => {
-    if (mainWindow) mainWindow.show()
+    if (mainWindow) {
+      mainWindow.show()
+      mainWindow.setAlwaysOnTop(true)
+      if (KWIN_PRIVACY_AVAILABLE) {
+        kwinPrivacySetup = setKwinPrivacy(process.pid, true).then(() => { kwinPrivacyEnabled = true }).catch((error) => {
+          console.warn('[Privacy] KWin capture exclusion unavailable:', error.message)
+        })
+      }
+    }
   })
   mainWindow.on('restore', () => {
     mainWindow?.setSkipTaskbar(true)
     mainWindow?.setIgnoreMouseEvents(false)
+    mainWindow?.setAlwaysOnTop(true)
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
@@ -330,22 +352,18 @@ ipcMain.handle('get-saved-sessions', async () => {
   }
 })
 
-ipcMain.handle('get-content-protection', () => getPrivacyState())
-ipcMain.handle('set-content-protection', (_event, enabled) => {
-  if (CONTENT_PROTECTION_SUPPORTED) mainWindow?.setContentProtection(enabled === true)
+ipcMain.handle('get-content-protection', async () => {
+  await kwinPrivacySetup
   return getPrivacyState()
 })
-ipcMain.handle('hide-window-for-privacy', () => {
-  if (CONTENT_PROTECTION_SUPPORTED) return { hidden: false, message: 'Use Privacy to control capture protection.' }
-  if (!mainWindow || mainWindow.isDestroyed()) return { hidden: false, message: 'Window unavailable.' }
-  // Keep a taskbar route back even if Wayland does not deliver global shortcuts.
-  mainWindow.setSkipTaskbar(false)
-  mainWindow.minimize()
-  return {
-    hidden: mainWindow.isMinimized(),
-    restore: privacyRestoreShortcutAvailable ? 'shortcut-or-taskbar' : 'taskbar',
-    message: mainWindow.isMinimized() ? '' : 'Could not minimize this window on the current desktop.'
+ipcMain.handle('set-content-protection', async (_event, enabled) => {
+  await kwinPrivacySetup
+  if (CONTENT_PROTECTION_SUPPORTED) mainWindow?.setContentProtection(enabled === true)
+  else if (KWIN_PRIVACY_AVAILABLE) {
+    await setKwinPrivacy(process.pid, enabled === true)
+    kwinPrivacyEnabled = enabled === true
   }
+  return getPrivacyState()
 })
 ipcMain.handle('ai-providers:get', () => getProviderState())
 ipcMain.handle('ai-providers:add-key', (_event, key) => addProviderKey(key))
@@ -368,23 +386,6 @@ app.whenReady().then(() => {
   })
 
   createWindow()
-  if (process.platform === 'linux') {
-    privacyRestoreShortcutAvailable = globalShortcut.register('CommandOrControl+Shift+H', () => {
-      if (!mainWindow || mainWindow.isDestroyed()) return
-      if (mainWindow.isMinimized() || !mainWindow.isVisible()) {
-        mainWindow.restore()
-        mainWindow.show()
-        mainWindow.setIgnoreMouseEvents(false)
-        mainWindow.focus()
-      } else {
-        mainWindow.setSkipTaskbar(false)
-        mainWindow.minimize()
-      }
-    })
-    if (!privacyRestoreShortcutAvailable) {
-      console.warn('[Privacy] Could not register Ctrl+Shift+H; window hiding is unavailable.')
-    }
-  }
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
