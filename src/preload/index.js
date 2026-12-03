@@ -17,6 +17,7 @@ const api = {
   onWindowLockChange: (cb) => ipcRenderer.on('window-unlocked', (_e, val) => cb(val)),
   getContentProtection: () => ipcRenderer.invoke('get-content-protection'),
   setContentProtection: (enabled) => ipcRenderer.invoke('set-content-protection', enabled),
+  hideWindowForPrivacy: () => ipcRenderer.invoke('hide-window-for-privacy'),
   getAiProviders: () => ipcRenderer.invoke('ai-providers:get'),
   addAiProviderKey: (key) => ipcRenderer.invoke('ai-providers:add-key', key),
   removeAiProvider: (id) => ipcRenderer.invoke('ai-providers:remove', id),

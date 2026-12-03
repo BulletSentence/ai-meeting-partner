@@ -16,3 +16,4 @@ bin/whisper-stream.exe
 models/*.bin
 models/*.gguf
 models/vad/
+*.traineddata

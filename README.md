@@ -8,7 +8,7 @@ Desktop copilot for **interviews in English**. It transcribes the interviewer lo
 - Whisper.cpp transcribes speech with voice activity detection and live partial text. If Whisper is unavailable, the app uses the existing Vosk recognizer.
 - The interviewer’s questions trigger suggestions; ordinary statements and short greetings stay in the transcript without unnecessary AI calls. Switch to **MIC / Ask** to ask your own question.
 - **AI settings** lets you add OpenAI, Claude, or Gemini keys, choose a model, and enable Ollama. Keys are verified before saving and encrypted with Electron `safeStorage`; the window receives masked keys only.
-- **Privacy** starts on when the app opens and uses Electron content protection to hide its window from supported screen capture and sharing paths. The button is available before and during the interview.
+- On Windows and macOS, **Privacy** starts on and asks Electron to exclude the window from supported screen capture. On Linux, **Ocultar janela** minimizes the window. Restore it from the taskbar or with `Ctrl+Shift+H` when the desktop supports global shortcuts. To keep the copilot visible privately on Linux, share only the interview application's window instead of the full display.
 - **📸 Solve screen** (or `Ctrl+Shift+S`) captures the coding challenge or code on the primary display, reads it with OCR, and asks the selected AI model for a runnable solution, approach, and complexity.
 - Sessions are stored in `interviews/` as JSON, including transcript entries with speaker and timestamp.
 
@@ -50,10 +50,10 @@ The build script downloads Whisper.cpp into `.cache/`, compiles `bin/whisper-str
 1. Enter your profile, target role, job description, and résumé. Choose **English**.
 2. Configure an AI provider in **AI settings**.
 3. Start the interview. The app captures system audio first. Use **MIC / Ask** for your own question, then switch back.
-4. Click **📸 Solve screen** when a coding challenge is visible. The app reads the screenshot and shows a code solution in the suggestions panel. Use the privacy button to control whether the app window is excluded from supported screen sharing and screenshots.
+4. Click **📸 Solve screen** when a coding challenge is visible. The app reads the screenshot and shows a code solution in the suggestions panel. On Linux, **Ocultar janela** hides or minimizes the copilot; restore it using the shortcut or taskbar shown in the app.
 5. Stop the interview to save the transcript and suggestions.
 
-The setup and live views resize with the window. Transcription stays local. Cloud providers receive the recent question context and candidate profile; Ollama runs locally. Content protection depends on operating system and capture method, so confirm it with the sharing tool you use.
+The setup and live views resize with the window. Transcription stays local. Cloud providers receive the recent question context and candidate profile; Ollama runs locally. Windows and macOS capture protection depends on the capture method, so confirm it with the sharing tool you use. Electron does not provide capture exclusion for a visible Linux window.
 
 ## Commands
 

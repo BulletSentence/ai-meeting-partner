@@ -34,11 +34,12 @@ function App() {
   const [transcriptionOptions, setTranscriptionOptions] = useState({ models: [], status: {} })
   const [transcriptionEngine, setTranscriptionEngine] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [privacyEnabled, setPrivacyEnabled] = useState(true)
+  const [privacyState, setPrivacyState] = useState(null)
+  const [privacyMessage, setPrivacyMessage] = useState('')
   const transcriptEndRef = useRef(null)
 
   useEffect(() => {
-    window.api.getContentProtection().then(setPrivacyEnabled).catch(console.error)
+    window.api.getContentProtection().then(setPrivacyState).catch(console.error)
     window.api.getTranscriptionOptions().then(setTranscriptionOptions).catch(console.error)
   }, [])
 
@@ -95,8 +96,16 @@ function App() {
   }, [transcriptionHistory, transcription])
 
   const togglePrivacy = async () => {
-    const enabled = await window.api.setContentProtection(!privacyEnabled)
-    setPrivacyEnabled(enabled)
+    try {
+      if (privacyState?.supported) {
+        setPrivacyState(await window.api.setContentProtection(!privacyState.enabled))
+      } else if (privacyState) {
+        const result = await window.api.hideWindowForPrivacy()
+        if (!result.hidden) setPrivacyMessage(result.message || 'Could not hide the window.')
+      }
+    } catch (error) {
+      setPrivacyMessage(error.message)
+    }
   }
 
   const settingsOverlay = settingsOpen ? createPortal(<ProviderSettings onClose={() => setSettingsOpen(false)} />, document.body) : null
@@ -324,13 +333,15 @@ function App() {
           <div className="setup-heading">
             <h2>Interview Copilot</h2>
             <div className="setup-actions">
-              <button type="button" onClick={togglePrivacy} title="Hide or show this window in screen sharing">{privacyEnabled ? '🔒 Privacy on' : '🔓 Privacy off'}</button>
+              <button type="button" onClick={togglePrivacy} disabled={!privacyState} title={privacyState?.supported ? 'Hide or show this window in supported screen captures' : `Hide this window; restore it with ${privacyState?.hideShortcutAvailable ? 'Ctrl+Shift+H' : 'the taskbar'}`}>{privacyState?.supported ? (privacyState.enabled ? '🔒 Privacy on' : '🔓 Privacy off') : '🙈 Ocultar janela'}</button>
               <button type="button" onClick={() => setSettingsOpen(true)}>⚙ AI settings</button>
             </div>
           </div>
           <p style={{ margin: '0 0 20px 0', fontSize: '0.9rem', color: '#64748b' }}>
             Preencha seu perfil e os detalhes da entrevista antes de iniciar.
           </p>
+          {privacyState && !privacyState.supported && <p className="privacy-note">No Linux, uma janela visível não pode ser excluída da captura de tela pelo Electron. Compartilhe só a janela da entrevista para manter o copilot visível para você, ou use <strong>Ocultar janela</strong> e restaure com <strong>{privacyState.hideShortcutAvailable ? 'Ctrl+Shift+H' : 'o ícone na barra de tarefas'}</strong>.</p>}
+          {privacyMessage && <p role="alert" className="privacy-note">{privacyMessage}</p>}
 
           <div className="setup-form-columns" style={{ display: 'flex', gap: '30px' }}>
             {/* Left Form Column */}
@@ -603,9 +614,7 @@ function App() {
           transition: 'all 0.3s ease'
         }}
       >
-        <span className="hud-topbar-title" style={{ fontSize: '0.75rem', color: '#22d3ee', fontWeight: '600' }}>
-          🛸 Copilot de entrevista com IA (passe o mouse aqui para arrastar ou redimensionar)
-        </span>
+        <span className="hud-topbar-title" aria-hidden="true" />
         <div className="hud-window-controls" style={{ display: 'flex', alignItems: 'center', gap: '12px', WebkitAppRegion: 'no-drag' }}>
           <button
             className="window-control-btn capture-challenge-btn"
@@ -614,7 +623,7 @@ function App() {
             disabled={challengeStatus.includes('Reading') || challengeStatus.includes('Generating')}
             onClick={() => window.api.captureChallenge().catch((error) => setChallengeStatus(error.message))}
           ><span aria-hidden="true">📸</span><span className="capture-label"> Solve screen</span></button>
-          <button className="window-control-btn" title="Hide or show in screen sharing" onClick={togglePrivacy}>{privacyEnabled ? '🔒' : '🔓'}</button>
+          <button className="window-control-btn" title={privacyState?.supported ? 'Hide or show in screen sharing' : `Hide window; restore with ${privacyState?.hideShortcutAvailable ? 'Ctrl+Shift+H' : 'the taskbar'}`} disabled={!privacyState} onClick={togglePrivacy}>{privacyState?.supported ? (privacyState.enabled ? '🔒' : '🔓') : '🙈'}</button>
           <button className="window-control-btn" title="AI settings" onClick={() => { window.api.setWindowInteractive(); setSettingsOpen(true) }}>⚙</button>
           <span
             onClick={handleStop}
@@ -875,6 +884,7 @@ function App() {
             )}
           </div>
           {challengeStatus && <div role="status" className="challenge-status">{challengeStatus}</div>}
+          {privacyMessage && <div role="alert" className="challenge-status">{privacyMessage}</div>}
           <div style={{
             flex: 1,
             overflowY: 'auto',

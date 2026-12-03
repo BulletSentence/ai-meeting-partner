@@ -32,6 +32,16 @@ let transcriptionEngine = 'vosk'
 let interviewTranscript = []
 let answerGeneration = 0
 let challengeCapturePending = false
+const CONTENT_PROTECTION_SUPPORTED = process.platform === 'darwin' || process.platform === 'win32'
+let privacyRestoreShortcutAvailable = false
+
+function getPrivacyState() {
+  return {
+    supported: CONTENT_PROTECTION_SUPPORTED,
+    enabled: CONTENT_PROTECTION_SUPPORTED && Boolean(mainWindow?.isContentProtected()),
+    hideShortcutAvailable: privacyRestoreShortcutAvailable
+  }
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -51,12 +61,16 @@ function createWindow() {
     }
   })
 
-  mainWindow.setContentProtection(true)
+  if (CONTENT_PROTECTION_SUPPORTED) mainWindow.setContentProtection(true)
 
   globalShortcut.register('CommandOrControl+Shift+S', () => void captureChallenge())
 
   mainWindow.on('ready-to-show', () => {
     if (mainWindow) mainWindow.show()
+  })
+  mainWindow.on('restore', () => {
+    mainWindow?.setSkipTaskbar(true)
+    mainWindow?.setIgnoreMouseEvents(false)
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
@@ -316,10 +330,22 @@ ipcMain.handle('get-saved-sessions', async () => {
   }
 })
 
-ipcMain.handle('get-content-protection', () => mainWindow?.isContentProtected() ?? true)
+ipcMain.handle('get-content-protection', () => getPrivacyState())
 ipcMain.handle('set-content-protection', (_event, enabled) => {
-  mainWindow?.setContentProtection(enabled === true)
-  return mainWindow?.isContentProtected() ?? true
+  if (CONTENT_PROTECTION_SUPPORTED) mainWindow?.setContentProtection(enabled === true)
+  return getPrivacyState()
+})
+ipcMain.handle('hide-window-for-privacy', () => {
+  if (CONTENT_PROTECTION_SUPPORTED) return { hidden: false, message: 'Use Privacy to control capture protection.' }
+  if (!mainWindow || mainWindow.isDestroyed()) return { hidden: false, message: 'Window unavailable.' }
+  // Keep a taskbar route back even if Wayland does not deliver global shortcuts.
+  mainWindow.setSkipTaskbar(false)
+  mainWindow.minimize()
+  return {
+    hidden: mainWindow.isMinimized(),
+    restore: privacyRestoreShortcutAvailable ? 'shortcut-or-taskbar' : 'taskbar',
+    message: mainWindow.isMinimized() ? '' : 'Could not minimize this window on the current desktop.'
+  }
 })
 ipcMain.handle('ai-providers:get', () => getProviderState())
 ipcMain.handle('ai-providers:add-key', (_event, key) => addProviderKey(key))
@@ -342,6 +368,23 @@ app.whenReady().then(() => {
   })
 
   createWindow()
+  if (process.platform === 'linux') {
+    privacyRestoreShortcutAvailable = globalShortcut.register('CommandOrControl+Shift+H', () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return
+      if (mainWindow.isMinimized() || !mainWindow.isVisible()) {
+        mainWindow.restore()
+        mainWindow.show()
+        mainWindow.setIgnoreMouseEvents(false)
+        mainWindow.focus()
+      } else {
+        mainWindow.setSkipTaskbar(false)
+        mainWindow.minimize()
+      }
+    })
+    if (!privacyRestoreShortcutAvailable) {
+      console.warn('[Privacy] Could not register Ctrl+Shift+H; window hiding is unavailable.')
+    }
+  }
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
