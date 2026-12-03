@@ -9,7 +9,8 @@ Desktop copilot for **interviews in English**. It transcribes the interviewer lo
 - The interviewer’s questions trigger suggestions; ordinary statements and short greetings stay in the transcript without unnecessary AI calls. Switch to **MIC / Ask** to ask your own question.
 - **AI settings** lets you add OpenAI, Claude, or Gemini keys, choose a model, and enable Ollama. Keys are verified before saving and encrypted with Electron `safeStorage`; the window receives masked keys only.
 - On Windows and macOS, **Privacy** starts on and asks Electron to exclude the window from supported screen capture. On Linux, **Ocultar janela** minimizes the window. Restore it from the taskbar or with `Ctrl+Shift+H` when the desktop supports global shortcuts. To keep the copilot visible privately on Linux, share only the interview application's window instead of the full display.
-- **📸 Solve screen** (or `Ctrl+Shift+S`) captures the coding challenge or code on the primary display, reads it with OCR, and asks the selected AI model for a runnable solution, approach, and complexity.
+- **📸 Solve screen** (or `Ctrl+Shift+S`) captures the coding challenge or code on screen, reads it with OCR, and asks the selected AI model for a runnable solution, approach, and complexity.
+- On KDE Wayland, the capture uses Spectacle in full-desktop background mode, so it does not open the screen picker. Spectacle must be installed. On other desktops, the system capture dialog may still appear.
 - Sessions are stored in `interviews/` as JSON, including transcript entries with speaker and timestamp.
 
 ## Setup

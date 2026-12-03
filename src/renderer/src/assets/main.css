@@ -1,5 +1,10 @@
 @import './base.css';
 
+/* Scale the interface down gently as the window narrows. */
+html {
+  font-size: clamp(13.5px, calc(1vw + 6px), 15px);
+}
+
 body {
   display: flex;
   align-items: center;
@@ -30,6 +35,25 @@ body {
 
 .app-shell {
   min-height: 0;
+}
+
+.setup-shell label,
+.setup-shell small,
+.session-card-details,
+.provider-item small {
+  font-size: max(11px, 0.8rem) !important;
+}
+
+.hud-panel h3 {
+  font-size: clamp(14px, 1rem, 16px) !important;
+}
+
+.hud-panel .markdown-content {
+  font-size: clamp(12px, 0.9rem, 14px) !important;
+}
+
+.markdown-content pre code {
+  font-size: max(11px, 0.88em) !important;
 }
 
 .app-shell input,
@@ -114,6 +138,24 @@ body {
     flex: 0 0 auto !important;
     min-height: 250px;
   }
+
+  .session-drawer-content {
+    flex-direction: column;
+    overflow-y: auto !important;
+  }
+
+  .session-drawer-content > div {
+    flex: 0 0 auto !important;
+    min-height: 180px;
+    max-height: 45vh;
+  }
+}
+
+@media (max-width: 560px) {
+  .setup-shell { padding: 14px !important; gap: 14px !important; }
+  .hud-dashboard { padding: 12px !important; gap: 12px !important; }
+  .hud-panel { padding: 12px !important; }
+  .settings-dialog { padding: 14px; }
 }
 
 .setup-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }

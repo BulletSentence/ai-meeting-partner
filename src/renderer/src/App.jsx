@@ -280,7 +280,7 @@ function App() {
               </button>
             </div>
 
-            <div style={{ flex: 1, display: 'flex', gap: '20px', overflow: 'hidden' }}>
+            <div className="session-drawer-content" style={{ flex: 1, display: 'flex', gap: '20px', overflow: 'hidden' }}>
               {/* Left Box: Transcript history */}
               <div style={{
                 flex: 1,

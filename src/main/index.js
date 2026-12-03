@@ -135,7 +135,7 @@ async function captureChallenge() {
   const generation = ++answerGeneration
   mainWindow?.webContents.send('challenge-status', 'Reading the challenge on screen…')
   try {
-    const screenText = await captureScreenAndExtractText()
+    const screenText = await captureScreenAndExtractText(mainWindow)
     if (!currentInterviewData || generation !== answerGeneration) {
       return { ok: false, message: 'Interview ended before the capture finished.' }
     }
