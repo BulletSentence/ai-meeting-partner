@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, globalShortcut } from 'electron'
+import { app, shell, BrowserWindow, dialog, ipcMain, globalShortcut } from 'electron'
 import { join } from 'path'
 import fs from 'fs/promises'
 import { execFileSync } from 'node:child_process'
@@ -20,6 +20,7 @@ import { captureScreenAndExtractText } from './screenCapture'
 import { saveInterviewSession } from './sessionLogger'
 import { getProviderState, addProviderKey, removeProvider, selectAgentModel, refreshProviderModels, configureOllama } from './providerSettings'
 import { setKwinPrivacy } from './kwinPrivacy'
+import { buildCandidateContext } from './candidateContext'
 
 let mainWindow = null
 
@@ -34,6 +35,41 @@ let transcriptionEngine = 'vosk'
 let interviewTranscript = []
 let answerGeneration = 0
 let challengeCapturePending = false
+let contextFolder = ''
+let contextIndex = null
+let contextError = ''
+let contextTask = Promise.resolve()
+let contextBusy = false
+
+function contextStatus() {
+  return { folder: contextFolder, summary: contextIndex?.summary ?? null, error: contextError }
+}
+
+function updateContext(operation) {
+  if (contextBusy) return contextTask
+  contextBusy = true
+  contextTask = Promise.resolve().then(operation).catch(() => {
+    contextError = 'Não foi possível carregar a pasta de contexto. Confira o acesso ou selecione outra pasta.'
+  }).finally(() => {
+    contextBusy = false
+  })
+  return contextTask
+}
+
+function contextSettingsPath() {
+  return join(app.getPath('userData'), 'candidate-context.json')
+}
+
+async function loadSavedContext() {
+  const saved = await fs.readFile(contextSettingsPath(), 'utf8').catch((error) => {
+    if (error.code !== 'ENOENT') throw error
+    return '{}'
+  })
+  const { folder } = JSON.parse(saved)
+  if (typeof folder !== 'string' || !folder) return
+  contextFolder = folder
+  contextIndex = await buildCandidateContext(folder)
+}
 const CONTENT_PROTECTION_SUPPORTED = process.platform === 'darwin' || process.platform === 'win32'
 function supportsKwinPrivacy() {
   if (process.platform !== 'linux' || !process.env.XDG_CURRENT_DESKTOP?.toLowerCase().includes('kde') || process.env.XDG_SESSION_TYPE !== 'wayland') return false
@@ -194,8 +230,10 @@ function acceptTranscription(text, source, metrics = {}) {
   if (source === 'mic' || isLikelyInterviewQuestion(entry.text)) {
     if (aiTimeout) clearTimeout(aiTimeout)
     const generation = ++answerGeneration
+    const recent = interviewTranscript.slice(-6)
+    const question = recent.findLast((turn) => turn.source !== 'mic')?.text || entry.text
     const context = transcriptSentences.slice(-6).join('\n')
-    aiTimeout = setTimeout(() => sendAnswer(context, generation), 350)
+    aiTimeout = setTimeout(() => sendAnswer(context, generation, { question }), 350)
   }
 }
 
@@ -258,9 +296,11 @@ ipcMain.handle('stop-interview', async () => {
 })
 
 // IPC: Start Interview Session
-ipcMain.on('start-interview', (_event, data) => {
+ipcMain.handle('start-interview', async (_event, data) => {
+  await contextTask
+  if (currentInterviewData) return
   // Load the matching local speech recognition model before audio capture begins.
-  const candidateProfile = configureAI(data)
+  const candidateProfile = configureAI(data, contextIndex)
   currentInterviewData = { ...candidateProfile, transcriberModel: data.transcriberModel || '' }
   const status = getTranscriberStatus()
   transcriptionEngine = status.ready && configureWhisper(candidateProfile.language, data.transcriberModel || '', {
@@ -377,6 +417,52 @@ ipcMain.handle('get-transcription-options', () => ({ status: getTranscriberStatu
 
 ipcMain.handle('get-default-candidate-profile', () => getDefaultCandidateProfile())
 
+ipcMain.handle('candidate-context:get', async () => {
+  await contextTask
+  return contextStatus()
+})
+ipcMain.handle('candidate-context:select', async () => {
+  await updateContext(async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+      title: 'Selecionar pasta de contexto',
+      defaultPath: contextFolder || undefined,
+      properties: ['openDirectory']
+    })
+    if (canceled || !filePaths.length) return
+    const folder = filePaths[0]
+    const index = await buildCandidateContext(folder)
+    const settings = contextSettingsPath()
+    const temporary = `${settings}.tmp`
+    try {
+      await fs.writeFile(temporary, JSON.stringify({ folder }), { mode: 0o600 })
+      await fs.rename(temporary, settings)
+    } finally {
+      await fs.rm(temporary, { force: true }).catch(() => {})
+    }
+    contextFolder = folder
+    contextIndex = index
+    contextError = ''
+  })
+  return contextStatus()
+})
+ipcMain.handle('candidate-context:refresh', async () => {
+  await updateContext(async () => {
+    if (!contextFolder) return
+    contextIndex = await buildCandidateContext(contextFolder)
+    contextError = ''
+  })
+  return contextStatus()
+})
+ipcMain.handle('candidate-context:remove', async () => {
+  await updateContext(async () => {
+    await fs.rm(contextSettingsPath(), { force: true })
+    contextFolder = ''
+    contextIndex = null
+    contextError = ''
+  })
+  return contextStatus()
+})
+
 // App Lifecycle
 app.whenReady().then(() => {
   electronApp.setAppUserModelId('com.electron')
@@ -385,6 +471,7 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
+  void updateContext(loadSavedContext)
   createWindow()
 
   app.on('activate', function () {

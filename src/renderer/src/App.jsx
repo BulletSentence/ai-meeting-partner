@@ -36,12 +36,28 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [privacyState, setPrivacyState] = useState(null)
   const [privacyMessage, setPrivacyMessage] = useState('')
+  const [contextStatus, setContextStatus] = useState(null)
+  const [contextBusy, setContextBusy] = useState(true)
+  const [starting, setStarting] = useState(false)
+  const [startError, setStartError] = useState('')
   const transcriptEndRef = useRef(null)
 
   useEffect(() => {
     window.api.getContentProtection().then(setPrivacyState).catch(console.error)
     window.api.getTranscriptionOptions().then(setTranscriptionOptions).catch(console.error)
+    void updateContext(window.api.getCandidateContext)
   }, [])
+
+  async function updateContext(action) {
+    setContextBusy(true)
+    try {
+      setContextStatus(await action())
+    } catch {
+      setContextStatus((previous) => ({ ...previous, error: 'Não foi possível acessar o contexto.' }))
+    } finally {
+      setContextBusy(false)
+    }
+  }
 
   // Load saved sessions when returning to the setup screen
   useEffect(() => {
@@ -107,9 +123,17 @@ function App() {
 
   const settingsOverlay = settingsOpen ? createPortal(<ProviderSettings onClose={() => setSettingsOpen(false)} />, document.body) : null
 
-  const handleStart = () => {
-    window.api.startInterview(formData)
-    setIsSetupComplete(true)
+  const handleStart = async () => {
+    setStarting(true)
+    setStartError('')
+    try {
+      await window.api.startInterview(formData)
+      setIsSetupComplete(true)
+    } catch {
+      setStartError('Não foi possível iniciar a entrevista.')
+    } finally {
+      setStarting(false)
+    }
   }
 
   const handleStop = async () => {
@@ -341,6 +365,34 @@ function App() {
           {privacyState?.mode === 'unsupported' && <p className="privacy-note">Seu ambiente não oferece exclusão da janela na transmissão de tela.</p>}
           {privacyMessage && <p role="alert" className="privacy-note">{privacyMessage}</p>}
 
+          <section className="candidate-context" aria-labelledby="candidate-context-heading">
+            <h3 id="candidate-context-heading">Pasta de contexto</h3>
+            <p>Adicione uma pasta com seu currículo, projetos, experiências e vagas. O app procura nas subpastas e envia apenas os trechos relevantes ao provedor de IA escolhido.</p>
+            {contextStatus?.folder && <p className="candidate-context-path">{contextStatus.folder}</p>}
+            <div className="setup-actions">
+              <button type="button" disabled={contextBusy || starting} onClick={() => updateContext(window.api.selectCandidateContext)}>
+                {contextStatus?.folder ? 'Trocar pasta' : 'Selecionar pasta'}
+              </button>
+              {contextStatus?.folder && <>
+                <button type="button" disabled={contextBusy || starting} onClick={() => updateContext(window.api.refreshCandidateContext)}>Reindexar</button>
+                <button type="button" disabled={contextBusy || starting} onClick={() => updateContext(window.api.removeCandidateContext)}>Remover pasta</button>
+              </>}
+            </div>
+            <div role="status" className="candidate-context-status">
+              {contextBusy ? 'Preparando a pasta de contexto…' : contextStatus?.summary && (
+                <>
+                  {contextStatus.summary.files
+                    ? `${contextStatus.summary.files} arquivo(s) indexado(s)`
+                    : 'Nenhum arquivo com texto encontrado'}
+                  {contextStatus.summary.skipped > 0 && ` · ${contextStatus.summary.skipped} item(ns) ignorado(s)`}
+                  {contextStatus.summary.unreadable > 0 && ` · ${contextStatus.summary.unreadable} item(ns) sem leitura`}
+                  {contextStatus.summary.limited && ' · Limite de indexação atingido'}
+                </>
+              )}
+            </div>
+            {contextStatus?.error && <p role="alert">{contextStatus.error}</p>}
+          </section>
+
           <div className="setup-form-columns" style={{ display: 'flex', gap: '30px' }}>
             {/* Left Form Column */}
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -490,9 +542,11 @@ function App() {
           </div>
         </div>
 
+        {startError && <p role="alert">{startError}</p>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
           <button
             onClick={handleStart}
+            disabled={contextBusy || starting}
             style={{
               background: 'linear-gradient(135deg, #06b6d4 0%, #0891b2 100%)',
               border: 'none',
@@ -508,7 +562,7 @@ function App() {
             onMouseEnter={(e) => e.target.style.boxShadow = '0 6px 20px rgba(6, 182, 212, 0.5)'}
             onMouseLeave={(e) => e.target.style.boxShadow = '0 4px 14px rgba(6, 182, 212, 0.35)'}
           >
-            🚀 Iniciar entrevista
+            {starting ? 'Iniciando…' : '🚀 Iniciar entrevista'}
           </button>
         </div>
         {settingsOverlay}

@@ -163,6 +163,11 @@ body {
 .setup-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .setup-actions button, .settings-dialog button, .hud-window-controls button { background: #183143; color: #e2e8f0; border: 1px solid #31566c; border-radius: 8px; padding: 7px 11px; cursor: pointer; font: inherit; }
 .setup-actions button:hover, .settings-dialog button:hover { background: #22506a; }
+.candidate-context { display: grid; gap: 8px; border: 1px solid #31566c; border-radius: 10px; padding: 12px; margin-bottom: 16px; font-size: .8rem; color: #cbd5e1; }
+.candidate-context h3, .candidate-context p { margin: 0; }
+.candidate-context-path { overflow-wrap: anywhere; color: #e2e8f0; }
+.candidate-context-status:empty { display: none; }
+.setup-actions button:disabled { opacity: .55; cursor: default; }
 .settings-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: rgba(4, 10, 18, .78); padding: 18px; }
 .settings-dialog { width: min(760px, 100%); max-height: min(85vh, 720px); overflow: auto; background: #111b28; color: #e2e8f0; border: 1px solid #31566c; border-radius: 18px; padding: 22px; box-shadow: 0 24px 65px #0009; }
 .settings-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
