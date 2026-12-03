@@ -1,4 +1,4 @@
-import { desktopCapturer } from 'electron'
+import { desktopCapturer, screen } from 'electron'
 import Tesseract from 'tesseract.js'
 
 /**
@@ -7,13 +7,17 @@ import Tesseract from 'tesseract.js'
  */
 export async function captureScreenAndExtractText() {
   try {
-    // 1. Fetch screen sources with 1920x1080 resolution
+    const primaryDisplay = screen.getPrimaryDisplay()
+    const captureWidth = Math.round(primaryDisplay.size.width * primaryDisplay.scaleFactor)
+    const captureHeight = Math.round(primaryDisplay.size.height * primaryDisplay.scaleFactor)
+    // Preserve the display's native detail so small code text remains readable to OCR.
     const sources = await desktopCapturer.getSources({
       types: ['screen'],
-      thumbnailSize: { width: 1920, height: 1080 }
+      thumbnailSize: { width: captureWidth, height: captureHeight }
     })
 
-    const primarySource = sources[0]
+    const primarySource =
+      sources.find((source) => source.display_id === String(primaryDisplay.id)) || sources[0]
     if (!primarySource) {
       throw new Error('No screen source detected.')
     }

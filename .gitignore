@@ -9,3 +9,10 @@ vosk-model/
 vosk-model-*/
 vosk-model-*.zip
 interviews/
+
+.cache/
+bin/whisper-stream
+bin/whisper-stream.exe
+models/*.bin
+models/*.gguf
+models/vad/

@@ -6,7 +6,7 @@ import { join } from 'path'
  * @param {object} userData Configuration setup details.
  * @param {array} conversationHistory Rolling STT and AI history.
  */
-export async function saveInterviewSession(userData, conversationHistory) {
+export async function saveInterviewSession(userData, conversationHistory, transcript = []) {
   try {
     const dir = join(process.cwd(), 'interviews')
     // Create 'interviews' directory if it doesn't exist
@@ -25,6 +25,9 @@ export async function saveInterviewSession(userData, conversationHistory) {
       },
       jobDescription: userData?.jobDescription || 'N/A',
       cvText: userData?.cvText || 'N/A',
+      language: userData?.language || 'en-US',
+      transcriberModel: userData?.transcriberModel || 'Vosk',
+      transcript,
       conversationHistory: conversationHistory || []
     }
 

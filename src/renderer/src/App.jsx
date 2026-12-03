@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { createPortal } from 'react-dom'
+import ProviderSettings from './components/ProviderSettings'
 
 function App() {
   const [isSetupComplete, setIsSetupComplete] = useState(false)
-  const [isUnlocked, setIsUnlocked] = useState(true)
 
   // Form State
   const [formData, setFormData] = useState({
@@ -13,9 +14,9 @@ function App() {
     jobRole: '',
     jobDescription: '',
     cvText: '',
-    language: 'pt-BR',
-    useOllama: false,
-    openaiModel: 'gpt-6-luna'
+    language: 'en-US',
+    transcriberModel: '',
+
   })
 
   // History Log States
@@ -27,23 +28,24 @@ function App() {
   const [transcriptionHistory, setTranscriptionHistory] = useState([])
   const [aiAnswer, setAiAnswer] = useState('')
   const [aiProvider, setAiProvider] = useState('')
+  const [challengeStatus, setChallengeStatus] = useState('')
   const [audioLevel, setAudioLevel] = useState(0)
   const [audioSource, setAudioSource] = useState('SYSTEM')
+  const [transcriptionOptions, setTranscriptionOptions] = useState({ models: [], status: {} })
+  const [transcriptionEngine, setTranscriptionEngine] = useState('')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [privacyEnabled, setPrivacyEnabled] = useState(true)
   const transcriptEndRef = useRef(null)
 
-  // Load saved sessions when returning to the setup screen
-  const loadSavedSessions = async () => {
-    try {
-      const sessions = await window.api.getSavedSessions()
-      setSavedSessions(sessions)
-    } catch (err) {
-      console.error('Error loading saved sessions:', err)
-    }
-  }
+  useEffect(() => {
+    window.api.getContentProtection().then(setPrivacyEnabled).catch(console.error)
+    window.api.getTranscriptionOptions().then(setTranscriptionOptions).catch(console.error)
+  }, [])
 
+  // Load saved sessions when returning to the setup screen
   useEffect(() => {
     if (!isSetupComplete) {
-      loadSavedSessions()
+      window.api.getSavedSessions().then(setSavedSessions).catch(console.error)
     }
   }, [isSetupComplete])
 
@@ -56,10 +58,12 @@ function App() {
 
   useEffect(() => {
     // Listen for speech-to-text transcriptions
-    window.api.onTranscription((text) => {
-      setTranscription(text)
-      setTranscriptionHistory((prev) => [...prev, text])
+    window.api.onTranscription((entry) => {
+      setTranscription('')
+      setTranscriptionHistory((prev) => [...prev, entry])
     })
+    window.api.onTranscriptionPartial(setTranscription)
+    window.api.onTranscriptionEngine(setTranscriptionEngine)
 
     // Listen for AI assistant updates
     window.api.onAiAnswer((data) => {
@@ -68,11 +72,16 @@ function App() {
         setAiProvider(data.provider)
       }
     })
+    window.api.onChallengeStatus((status) => {
+      setChallengeStatus(status)
+      if (status === 'Reading the challenge on screen…') {
+        setAiAnswer('')
+        setAiProvider('')
+      }
+    })
 
     // Listen for lock/unlock changes via hotkey toggle
-    window.api.onWindowLockChange((unlocked) => {
-      setIsUnlocked(unlocked)
-    })
+    window.api.onWindowLockChange(() => {})
 
     // Listen for audio levels
     window.api.onAudioLevel((level) => {
@@ -85,19 +94,28 @@ function App() {
     transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [transcriptionHistory, transcription])
 
+  const togglePrivacy = async () => {
+    const enabled = await window.api.setContentProtection(!privacyEnabled)
+    setPrivacyEnabled(enabled)
+  }
+
+  const settingsOverlay = settingsOpen ? createPortal(<ProviderSettings onClose={() => setSettingsOpen(false)} />, document.body) : null
+
   const handleStart = () => {
     window.api.startInterview(formData)
     setIsSetupComplete(true)
   }
 
-  const handleStop = () => {
-    window.api.stopInterview()
+  const handleStop = async () => {
+    await window.api.stopInterview()
     setTranscription('')
     setTranscriptionHistory([])
     setAiAnswer('')
     setAiProvider('')
+    setChallengeStatus('')
     setAudioLevel(0)
     setAudioSource('SYSTEM')
+    setTranscriptionEngine('')
     setIsSetupComplete(false)
   }
 
@@ -265,11 +283,15 @@ function App() {
               }}>
                 <h4 style={{ margin: '0 0 12px 0', fontSize: '0.95rem', color: '#cbd5e1', fontWeight: '600' }}>🎙️ Histórico completo da transcrição</h4>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {selectedSession.data.conversationHistory
-                    .filter(msg => msg.role === 'user')
+                  {(selectedSession.data.transcript?.length
+                    ? selectedSession.data.transcript.map((entry) => ({
+                        content: `${entry.source === 'mic' ? 'You' : 'Interviewer'}: ${entry.text}`,
+                        timestamp: entry.timestamp
+                      }))
+                    : selectedSession.data.conversationHistory.filter((msg) => msg.role === 'user'))
                     .map((msg, idx) => (
                       <div key={idx} style={{ fontSize: '0.85rem', color: '#94a3b8', lineHeight: '1.5' }}>
-                        {msg.content}
+                        {msg.timestamp && <small>{new Date(msg.timestamp).toLocaleTimeString()} · </small>}{msg.content}
                       </div>
                     ))}
                 </div>
@@ -299,9 +321,13 @@ function App() {
 
         {/* Config Form Fields */}
         <div>
-          <h2 style={{ margin: '0 0 4px 0', fontSize: '1.6rem', color: '#22d3ee', fontWeight: '700', letterSpacing: '0.5px' }}>
-            🛸 Configuração do Copilot
-          </h2>
+          <div className="setup-heading">
+            <h2>Interview Copilot</h2>
+            <div className="setup-actions">
+              <button type="button" onClick={togglePrivacy} title="Hide or show this window in screen sharing">{privacyEnabled ? '🔒 Privacy on' : '🔓 Privacy off'}</button>
+              <button type="button" onClick={() => setSettingsOpen(true)}>⚙ AI settings</button>
+            </div>
+          </div>
           <p style={{ margin: '0 0 20px 0', fontSize: '0.9rem', color: '#64748b' }}>
             Preencha seu perfil e os detalhes da entrevista antes de iniciar.
           </p>
@@ -353,38 +379,22 @@ function App() {
                     onChange={(e) => setFormData({ ...formData, language: e.target.value })}
                     style={inputStyle}
                   >
+                    <option value="en-US">English (recommended)</option>
                     <option value="pt-BR">Português</option>
-                    <option value="en-US">Inglês</option>
-                  </select>
-                </div>
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: '600' }}>Modelo OpenAI</label>
-                  <select
-                    value={formData.openaiModel}
-                    onChange={(e) => setFormData({ ...formData, openaiModel: e.target.value })}
-                    style={inputStyle}
-                  >
-                    <option value="gpt-6-luna">GPT-6 Luna</option>
-                    <option value="gpt-4o-mini">GPT-4o Mini</option>
                   </select>
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
-                <input
-                  type="checkbox"
-                  id="useOllama"
-                  checked={formData.useOllama || false}
-                  onChange={(e) => setFormData({ ...formData, useOllama: e.target.checked })}
-                  style={{
-                    cursor: 'pointer',
-                    width: '16px',
-                    height: '16px',
-                    accentColor: '#22d3ee',
-                  }}
-                />
-                <label htmlFor="useOllama" className="text-content" style={{ fontSize: '0.85rem', color: '#cbd5e1', fontWeight: '600', cursor: 'pointer' }}>
-                  Usar modelo local do Ollama (gemma2:2b / offline)
-                </label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: '600' }}>Modelo de transcrição</label>
+                <select
+                  value={formData.transcriberModel}
+                  onChange={(e) => setFormData({ ...formData, transcriberModel: e.target.value })}
+                  style={inputStyle}
+                >
+                  <option value="">{transcriptionOptions.status?.ready ? 'Whisper (recommended model)' : 'Vosk (Whisper unavailable)'}</option>
+                  {transcriptionOptions.models.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+                </select>
+                <small style={{ color: '#64748b' }}>{transcriptionOptions.status?.ready ? 'Whisper detects speech pauses locally.' : 'Build Whisper and download an English model to enable more accurate transcription.'}</small>
               </div>
             </div>
 
@@ -492,6 +502,7 @@ function App() {
             🚀 Iniciar entrevista
           </button>
         </div>
+        {settingsOverlay}
       </div>
     )
   }
@@ -576,7 +587,7 @@ function App() {
       {/* Draggable Top Bar */}
       <div className="hud-topbar"
         onMouseEnter={() => window.api.setWindowInteractive()}
-        onMouseLeave={() => window.api.setWindowClickthrough()}
+        onMouseLeave={() => { if (!settingsOpen) window.api.setWindowClickthrough() }}
         style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -596,6 +607,15 @@ function App() {
           🛸 Copilot de entrevista com IA (passe o mouse aqui para arrastar ou redimensionar)
         </span>
         <div className="hud-window-controls" style={{ display: 'flex', alignItems: 'center', gap: '12px', WebkitAppRegion: 'no-drag' }}>
+          <button
+            className="window-control-btn capture-challenge-btn"
+            aria-label="Capture and solve the challenge on screen"
+            title="Capture the coding challenge on screen and generate a solution (Ctrl+Shift+S)"
+            disabled={challengeStatus.includes('Reading') || challengeStatus.includes('Generating')}
+            onClick={() => window.api.captureChallenge().catch((error) => setChallengeStatus(error.message))}
+          ><span aria-hidden="true">📸</span><span className="capture-label"> Solve screen</span></button>
+          <button className="window-control-btn" title="Hide or show in screen sharing" onClick={togglePrivacy}>{privacyEnabled ? '🔒' : '🔓'}</button>
+          <button className="window-control-btn" title="AI settings" onClick={() => { window.api.setWindowInteractive(); setSettingsOpen(true) }}>⚙</button>
           <span
             onClick={handleStop}
             className="window-control-btn"
@@ -807,9 +827,10 @@ function App() {
             flexDirection: 'column',
             gap: '10px'
           }}>
-            {transcriptionHistory.map((text, index) => (
+            {transcriptionEngine && <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Transcription: {transcriptionEngine === 'whisper' ? 'Whisper' : 'Vosk'}</div>}
+            {transcriptionHistory.map((entry, index) => (
               <div key={index} style={{ fontSize: '0.95rem', color: '#94a3b8', lineHeight: '1.5' }}>
-                {text}
+                <strong style={{ color: entry.source === 'mic' ? '#4ade80' : '#22d3ee' }}>{entry.source === 'mic' ? 'You' : 'Interviewer'}:</strong> {entry.text}
               </div>
             ))}
             {transcription && (
@@ -853,6 +874,7 @@ function App() {
               </span>
             )}
           </div>
+          {challengeStatus && <div role="status" className="challenge-status">{challengeStatus}</div>}
           <div style={{
             flex: 1,
             overflowY: 'auto',
@@ -880,6 +902,7 @@ function App() {
           </div>
         </div>
       </div>
+      {settingsOverlay}
     </div>
   )
 }
